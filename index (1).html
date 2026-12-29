@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Luki // Bot</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,sans-serif;background:radial-gradient(800px 400px at 50% -100px,#35288a,transparent),#0b0c11;color:#f1f2f8;min-height:100vh;display:flex;flex-direction:column}
+main{flex:1;width:100%;max-width:900px;margin:auto;padding:24px}
+h1{font-size:clamp(32px,7vw,52px);margin:40px 0 8px;text-align:center}p{color:#9aa0b8;text-align:center}
+.knoepfe{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:22px 0}
+.btn{padding:12px 22px;border-radius:12px;border:0;background:#5865f2;color:#fff;font:600 15px system-ui;text-decoration:none;cursor:pointer}
+.btn.grau{background:#252736}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:20px}
+.karte{background:#15161f;border:1px solid #252736;border-radius:16px;padding:16px;display:flex;gap:12px;align-items:center}
+.karte img,.karte b.ic{width:48px;height:48px;border-radius:14px;flex:none}
+.karte b.ic{display:grid;place-items:center;background:#252736}
+.karte div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.karte a{color:#22d3b6;font-size:13px;margin-right:10px}
+footer{text-align:center;font-size:11px;color:#666b80;padding:16px}
+footer details{display:inline-block;margin:0 8px;vertical-align:top;max-width:420px}
+footer summary{cursor:pointer}footer a{color:#8f94ab}
+</style>
+</head>
+<body>
+<main>
+  <h1>The Luki // Bot</h1>
+  <p>Dein RP-Bot für Discord: Team, Tickets, Bewerbungen, Fraktionen und mehr.</p>
+  <div class="knoepfe">
+    <a class="btn" id="einladen" href="#">➕ Bot einladen</a>
+    <button class="btn grau" id="login">Server auswählen</button>
+  </div>
+  <p id="info"></p>
+  <div class="grid" id="server"></div>
+</main>
+
+<footer>
+  <details>
+    <summary>Impressum</summary>
+    Impressum<br>Lukas Urbanc<br><span id="ort"></span>RP Bot – Discord-Bot für Roleplay-Server<br>
+    Am besten erreichbar auf Discord: Luki1.0.1<br>
+    E-Mail: <a href="mailto:urbanclukas818@gmail.com">urbanclukas818@gmail.com</a>
+  </details>
+  <details>
+    <summary>Datenschutz</summary>
+    Diese Seite wird über GitHub Pages bereitgestellt; GitHub verarbeitet dabei technische Daten wie deine IP-Adresse.
+    Bei „Server auswählen“ meldest du dich bei Discord an. Die Seite liest dann deine Serverliste, um sie dir anzuzeigen.
+    Der Zugriffsschlüssel bleibt nur in deinem Browser-Tab und wird nicht an uns gesendet. Cookies setzt diese Seite nicht.
+  </details>
+</footer>
+
+<script>
+// ====== HIER EINTRAGEN ======
+const CLIENT_ID = "1579232988695105618"; // Developer Portal → General Information → Application ID
+const WOHNORT   = "";   // dein Wohnort fürs Impressum (nur die Gemeinde)
+let DASHBOARD   = "";   // optional: Adresse deines Dashboards, sonst leer lassen
+// ============================
+
+const $ = id => document.getElementById(id);
+// Immer dieselbe Adresse: ohne "index.html" und mit "/" am Ende
+const seite = location.origin + location.pathname.replace(/index\.html$/, "").replace(/\/?$/, "/");
+const setupHilfe = new URLSearchParams(location.search).has("setup");
+if (WOHNORT) $("ort").innerHTML = document.createTextNode(WOHNORT).textContent.replace(/[<>&]/g, "") + "<br>";
+
+// Der Bot schreibt seine aktuelle Dashboard-Adresse in adresse.json
+async function ladeAdresse() {
+  try {
+    const r = await fetch("adresse.json?" + Date.now(), {cache: "no-store"});
+    const url = (await r.json()).dashboard;
+    if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(url)) DASHBOARD = url;
+  } catch (e) { /* noch keine Adresse vorhanden */ }
+}
+
+function einladeLink(guild) {
+  const p = new URLSearchParams({client_id: CLIENT_ID, scope: "bot applications.commands", permissions: "8"});
+  if (guild) { p.set("guild_id", guild); p.set("disable_guild_select", "true"); }
+  return "https://discord.com/oauth2/authorize?" + p;
+}
+
+function el(tag, text, klasse) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (klasse) e.className = klasse;
+  return e;
+}
+
+function link(text, url) {
+  const a = el("a", text);
+  a.href = url; a.target = "_blank"; a.rel = "noopener";
+  return a;
+}
+
+async function zeigeServer(token) {
+  $("info").textContent = "Lade deine Server …";
+  const r = await fetch("https://discord.com/api/v10/users/@me/guilds", {headers: {Authorization: "Bearer " + token}});
+  if (!r.ok) {
+    sessionStorage.removeItem("token");
+    $("info").textContent = "Bitte melde dich nochmal an.";
+    return;
+  }
+  // Besitzer, Administrator (0x8) oder „Server verwalten“ (0x20)
+  const liste = (await r.json()).filter(g => g.owner || (BigInt(g.permissions) & 0x28n) !== 0n);
+  $("info").textContent = liste.length ? "Wähle deinen Server:" : "Du verwaltest keinen Server.";
+  $("server").replaceChildren(...liste.map(g => {
+    const karte = el("div", "", "karte");
+    let bild = el("b", g.name[0], "ic");
+    if (g.icon) { bild = el("img"); bild.alt = ""; bild.src = `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=96`; }
+    const text = el("div");
+    text.append(el("b", g.name), el("br"), link("Bot einladen", einladeLink(g.id)));
+    if (DASHBOARD) text.append(link("Verwalten", DASHBOARD.replace(/\/$/, "") + "/server/" + g.id));
+    karte.append(bild, text);
+    return karte;
+  }));
+}
+
+if (!CLIENT_ID) {
+  $("info").textContent = "Noch nicht eingerichtet: CLIENT_ID in index.html eintragen.";
+  $("login").disabled = true;
+} else {
+  $("einladen").href = einladeLink();
+  $("login").onclick = () => {
+    const state = crypto.randomUUID();
+    sessionStorage.setItem("state", state);
+    location.href = "https://discord.com/oauth2/authorize?" + new URLSearchParams(
+      {client_id: CLIENT_ID, response_type: "token", scope: "identify guilds", redirect_uri: seite, state});
+  };
+  const antwort = new URLSearchParams(location.hash.slice(1));
+  if (antwort.get("access_token") && antwort.get("state") === sessionStorage.getItem("state")) {
+    sessionStorage.setItem("token", antwort.get("access_token"));
+  }
+  history.replaceState(null, "", seite);
+  const token = sessionStorage.getItem("token");
+  if (token) ladeAdresse().then(() => zeigeServer(token));
+}
+if (location.protocol === "file:") {
+  $("login").disabled = true;
+  $("info").textContent = "Die Serverauswahl geht nur online (GitHub Pages), nicht aus der geöffneten Datei.";
+} else if (setupHilfe) {
+  $("info").textContent = "Diese Adresse bei Discord unter OAuth2 → Redirects eintragen: " + seite;
+  $("info").style.userSelect = "all";
+}
+</script>
+</body>
+</html>
